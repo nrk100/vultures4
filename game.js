@@ -7,6 +7,32 @@ const H      = (canvas.height = 600);
 const titleImg = new Image();
 titleImg.src   = 'Vultures 4 Title Screen.png';
 
+// ── CANVAS SCALING ───────────────────────────────────────────────────────────
+function scaleCanvas() {
+  const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+  canvas.style.transform = `scale(${s})`;
+  canvas.style.left      = `${(window.innerWidth  - W * s) / 2}px`;
+  canvas.style.top       = `${(window.innerHeight - H * s) / 2}px`;
+}
+window.addEventListener('resize', scaleCanvas);
+scaleCanvas();
+
+// ── TOUCH STATE ──────────────────────────────────────────────────────────────
+const joy = {
+  active: false, id: null,
+  baseX: 0, baseY: 0,
+  dx: 0, dy: 0,
+  maxR: 52,
+};
+
+function clientToCanvas(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (clientX - r.left) * (W / r.width),
+    y: (clientY - r.top)  * (H / r.height),
+  };
+}
+
 // ── CONSTANTS ───────────────────────────────────────────────────────────────
 const PLAYER_SPEED     = 2.8;
 const PLAYER_R         = 13;
@@ -108,7 +134,79 @@ window.addEventListener('keydown', e => {
   keys[e.key] = true;
 });
 window.addEventListener('keyup', e => { keys[e.key] = false; });
-canvas.addEventListener('click', handleClick);
+canvas.addEventListener('click', e => {
+  const { x, y } = clientToCanvas(e.clientX, e.clientY);
+  handleTapAt(x, y);
+});
+
+// Touch events
+canvas.addEventListener('touchstart',  onTouchStart,  { passive: false });
+canvas.addEventListener('touchmove',   onTouchMove,   { passive: false });
+canvas.addEventListener('touchend',    onTouchEnd,    { passive: false });
+canvas.addEventListener('touchcancel', onTouchEnd,    { passive: false });
+
+function onTouchStart(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    const { x, y } = clientToCanvas(t.clientX, t.clientY);
+    if (state === 'playing') {
+      // Right third → ability button
+      if (x > 530) {
+        if (player) player.useAbility();
+      } else if (!joy.active) {
+        // Left area → floating joystick
+        joy.active = true;
+        joy.id     = t.identifier;
+        joy.baseX  = x;
+        joy.baseY  = y;
+        joy.dx     = 0;
+        joy.dy     = 0;
+      }
+    } else {
+      handleTapAt(x, y);
+    }
+  }
+}
+
+function onTouchMove(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier !== joy.id) continue;
+    const { x, y } = clientToCanvas(t.clientX, t.clientY);
+    let dx   = x - joy.baseX;
+    let dy   = y - joy.baseY;
+    const d  = Math.hypot(dx, dy);
+    if (d > joy.maxR) { dx = dx / d * joy.maxR; dy = dy / d * joy.maxR; }
+    joy.dx = dx / joy.maxR;
+    joy.dy = dy / joy.maxR;
+  }
+}
+
+function onTouchEnd(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joy.id) {
+      joy.active = false;
+      joy.id     = null;
+      joy.dx     = 0;
+      joy.dy     = 0;
+    }
+  }
+}
+
+function handleTapAt(x, y) {
+  if (state === 'menu') {
+    handleEnter();
+  } else if (state === 'select') {
+    getCardLayout().forEach(({ x: cx, y: cy, w, h }, i) => {
+      if (x >= cx && x <= cx + w && y >= cy && y <= cy + h) selectedAnimal = ANIMALS[i];
+    });
+    // Tap the "PRESS ENTER" text area
+    if (y > 360 && selectedAnimal) handleEnter();
+  } else if (state === 'win' || state === 'lose') {
+    handleEnter();
+  }
+}
 
 function handleEnter() {
   if (state === 'menu') {
@@ -124,16 +222,6 @@ function handleEscape() {
   if (state === 'playing')              state = 'menu';
   else if (state === 'select')          state = 'menu';
   else if (state === 'win' || state === 'lose') { state = 'menu'; selectedAnimal = null; }
-}
-
-function handleClick(e) {
-  if (state !== 'select') return;
-  const rect = canvas.getBoundingClientRect();
-  const mx = (e.clientX - rect.left) * (W / rect.width);
-  const my = (e.clientY - rect.top)  * (H / rect.height);
-  getCardLayout().forEach(({ x, y, w, h }, i) => {
-    if (mx >= x && mx <= x + w && my >= y && my <= y + h) selectedAnimal = ANIMALS[i];
-  });
 }
 
 // ── COLLISION / LOS HELPERS ─────────────────────────────────────────────────
@@ -216,7 +304,11 @@ class Player {
     if (keys['ArrowUp']    || keys['w'] || keys['W']) dy -= 1;
     if (keys['ArrowDown']  || keys['s'] || keys['S']) dy += 1;
 
-    if (dx !== 0 && dy !== 0) { dx *= 0.707; dy *= 0.707; }
+    if (joy.active) { dx += joy.dx; dy += joy.dy; }
+
+    const inputLen = Math.hypot(dx, dy);
+    if (inputLen > 1) { dx /= inputLen; dy /= inputLen; }
+    else if (dx !== 0 && dy !== 0) { dx *= 0.707; dy *= 0.707; }
     if (dx !== 0 || dy !== 0) { this.lastDx = dx; this.lastDy = dy; }
 
     const spd = this.speed;
@@ -559,6 +651,81 @@ function drawHUD() {
   ctx.setLineDash([]);
 }
 
+// ── DRAW: TOUCH CONTROLS ─────────────────────────────────────────────────────
+function drawTouchControls() {
+  // Joystick — only rendered while a finger is down
+  if (joy.active) {
+    const thumbX = joy.baseX + joy.dx * joy.maxR;
+    const thumbY = joy.baseY + joy.dy * joy.maxR;
+
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle   = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(joy.baseX, joy.baseY, joy.maxR + 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle   = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(thumbX, thumbY, 28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Hint ring (always visible so players know where the joystick zone is)
+  ctx.globalAlpha  = 0.08;
+  ctx.strokeStyle  = '#ffffff';
+  ctx.lineWidth    = 2;
+  ctx.beginPath();
+  ctx.arc(130, 490, 55, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 0.12;
+  ctx.fillStyle   = '#ffffff';
+  ctx.font        = '11px Courier New';
+  ctx.textAlign   = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('MOVE', 130, 490);
+
+  // Ability button (right side)
+  const a      = player.animal;
+  const ready  = player.abilityCooldown <= 0;
+  const btnX   = 695, btnY = 490, btnR = 48;
+
+  ctx.globalAlpha = ready ? 0.38 : 0.22;
+  ctx.fillStyle   = ready ? '#88ffaa' : '#556655';
+  ctx.beginPath();
+  ctx.arc(btnX, btnY, btnR, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.globalAlpha = ready ? 0.75 : 0.4;
+  ctx.strokeStyle = ready ? '#aaffcc' : '#778877';
+  ctx.lineWidth   = 2.5;
+  ctx.beginPath();
+  ctx.arc(btnX, btnY, btnR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Cooldown arc
+  if (!ready) {
+    const prog = 1 - player.abilityCooldown / a.cooldown;
+    ctx.globalAlpha = 0.7;
+    ctx.strokeStyle = '#aaffaa';
+    ctx.lineWidth   = 3;
+    ctx.beginPath();
+    ctx.arc(btnX, btnY, btnR + 5, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.globalAlpha  = ready ? 0.9 : 0.5;
+  ctx.fillStyle    = '#ffffff';
+  ctx.font         = `bold 11px Courier New`;
+  ctx.textAlign    = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(a.ability.toUpperCase(), btnX, btnY - 6);
+  ctx.font = '10px Courier New';
+  ctx.fillText(ready ? 'READY' : `${Math.ceil(player.abilityCooldown)}s`, btnX, btnY + 8);
+
+  ctx.globalAlpha = 1;
+}
+
 // ── DRAW: SCREENS ────────────────────────────────────────────────────────────
 function drawMenu() {
   const t = Date.now() / 1000;
@@ -749,6 +916,7 @@ function draw() {
     for (const v of vultures) v.draw();
     player.draw();
     drawHUD();
+    drawTouchControls();
     if (state === 'win')  drawEndScreen(true);
     if (state === 'lose') drawEndScreen(false);
   }
