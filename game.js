@@ -198,11 +198,21 @@ function handleTapAt(x, y) {
   if (state === 'menu') {
     handleEnter();
   } else if (state === 'select') {
+    let tappedIdx = -1;
     getCardLayout().forEach(({ x: cx, y: cy, w, h }, i) => {
-      if (x >= cx && x <= cx + w && y >= cy && y <= cy + h) selectedAnimal = ANIMALS[i];
+      if (x >= cx && x <= cx + w && y >= cy && y <= cy + h) tappedIdx = i;
     });
-    // Tap the "PRESS ENTER" text area
-    if (y > 360 && selectedAnimal) handleEnter();
+    if (tappedIdx >= 0) {
+      // First tap selects; tapping the same card again starts the game
+      if (selectedAnimal === ANIMALS[tappedIdx]) {
+        handleEnter();
+      } else {
+        selectedAnimal = ANIMALS[tappedIdx];
+      }
+    } else if (selectedAnimal) {
+      // Tap anywhere outside cards (e.g. the "START" button) to begin
+      handleEnter();
+    }
   } else if (state === 'win' || state === 'lose') {
     handleEnter();
   }
@@ -748,7 +758,7 @@ function drawMenu() {
   ctx.globalAlpha  = alpha;
   ctx.fillStyle    = '#ffffff';
   ctx.font         = 'bold 18px Courier New';
-  ctx.fillText('PRESS ENTER TO PLAY', W / 2, H - 48);
+  ctx.fillText('TAP  /  PRESS ENTER  TO  PLAY', W / 2, H - 48);
   ctx.globalAlpha  = 1;
 
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -776,7 +786,7 @@ function drawCharSelect() {
   ctx.fillText('CHOOSE YOUR ANIMAL', W / 2, 55);
   ctx.fillStyle    = '#444';
   ctx.font         = '12px Courier New';
-  ctx.fillText('Click to select — ENTER to play', W / 2, 82);
+  ctx.fillText('Tap a card to select  —  tap it again to play', W / 2, 82);
 
   const layout = getCardLayout();
 
@@ -822,9 +832,16 @@ function drawCharSelect() {
   });
 
   if (selectedAnimal) {
-    ctx.fillStyle = '#88ffaa';
-    ctx.font      = 'bold 15px Courier New';
-    ctx.fillText('PRESS ENTER TO PLAY', W / 2, 382);
+    // Big tap-to-play button below the cards
+    ctx.fillStyle = 'rgba(80,255,130,0.12)';
+    ctx.fillRect(240, 362, 320, 42);
+    ctx.strokeStyle = '#44cc77';
+    ctx.lineWidth   = 1.5;
+    ctx.strokeRect(240, 362, 320, 42);
+    ctx.fillStyle    = '#88ffaa';
+    ctx.font         = 'bold 17px Courier New';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('▶  TAP HERE TO PLAY', W / 2, 383);
   }
 }
 
