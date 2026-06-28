@@ -17,10 +17,38 @@
       position: absolute;
       top: 0; left: 0;
       transform-origin: top left;
+      touch-action: none;
+      cursor: pointer;
+    }
+    /* Full-screen rotate prompt shown only in portrait on small screens */
+    #rotate {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #0a0a0a;
+      color: #fff;
+      font-family: 'Courier New', monospace;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      z-index: 999;
+      text-align: center;
+    }
+    #rotate .icon { font-size: 64px; }
+    #rotate .title { font-size: 20px; font-weight: bold; letter-spacing: 2px; }
+    #rotate .sub { font-size: 13px; color: #555; }
+    @media (orientation: portrait) and (max-device-width: 1024px) {
+      #rotate { display: flex; }
     }
   </style>
 </head>
 <body>
+  <div id="rotate">
+    <div class="icon">&#8635;</div>
+    <div class="title">ROTATE YOUR PHONE</div>
+    <div class="sub">Vultures 4 plays in landscape</div>
+  </div>
   <canvas id="game"></canvas>
   <script src="game.js"></script>
 </body>

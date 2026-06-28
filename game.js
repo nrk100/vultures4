@@ -134,36 +134,48 @@ window.addEventListener('keydown', e => {
   keys[e.key] = true;
 });
 window.addEventListener('keyup', e => { keys[e.key] = false; });
+// Desktop mouse clicks
 canvas.addEventListener('click', e => {
   const { x, y } = clientToCanvas(e.clientX, e.clientY);
   handleTapAt(x, y);
 });
 
-// Touch events
-canvas.addEventListener('touchstart',  onTouchStart,  { passive: false });
-canvas.addEventListener('touchmove',   onTouchMove,   { passive: false });
-canvas.addEventListener('touchend',    onTouchEnd,    { passive: false });
-canvas.addEventListener('touchcancel', onTouchEnd,    { passive: false });
+// ── TOUCH: non-playing states ─────────────────────────────────────────────
+// Registered on window so taps in letterbox areas (outside canvas) still work.
+window.addEventListener('touchstart', e => {
+  if (state === 'playing') return; // gameplay touch handled by canvas listener below
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  if (state === 'menu' || state === 'win' || state === 'lose') {
+    // Position irrelevant — any tap advances the screen
+    handleEnter();
+  } else if (state === 'select') {
+    // Need canvas coords to hit-test the character cards
+    const { x, y } = clientToCanvas(t.clientX, t.clientY);
+    handleTapAt(x, y);
+  }
+}, { passive: false });
+
+// ── TOUCH: gameplay (joystick + ability) ─────────────────────────────────
+canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+canvas.addEventListener('touchmove',  onTouchMove,  { passive: false });
+canvas.addEventListener('touchend',   onTouchEnd,   { passive: false });
+canvas.addEventListener('touchcancel',onTouchEnd,   { passive: false });
 
 function onTouchStart(e) {
   e.preventDefault();
+  if (state !== 'playing') return; // window listener already handled it
   for (const t of e.changedTouches) {
     const { x, y } = clientToCanvas(t.clientX, t.clientY);
-    if (state === 'playing') {
-      // Right third → ability button
-      if (x > 530) {
-        if (player) player.useAbility();
-      } else if (!joy.active) {
-        // Left area → floating joystick
-        joy.active = true;
-        joy.id     = t.identifier;
-        joy.baseX  = x;
-        joy.baseY  = y;
-        joy.dx     = 0;
-        joy.dy     = 0;
-      }
-    } else {
-      handleTapAt(x, y);
+    if (x > 530) {
+      if (player) player.useAbility();
+    } else if (!joy.active) {
+      joy.active = true;
+      joy.id     = t.identifier;
+      joy.baseX  = x;
+      joy.baseY  = y;
+      joy.dx     = 0;
+      joy.dy     = 0;
     }
   }
 }
